@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="/style.css">
+  <title>Administración - Consultorio</title>
+</head>
+<body>
+  <header class="top-bar">
+    <div id="navbar"></div>
+    <p id="estado-sesion"></p>
+  </header>
+
+  <main>
+    <!-- Importación y Exportación de Excel -->
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
+        <div>
+          <h2 style="margin-bottom: 4px;">Importar / Exportar Catálogo de Medicamentos (Excel .xlsx)</h2>
+          <p style="margin: 0; font-size: 0.88rem; color: #64748b;">Columnas requeridas en la primera fila: <strong>nombre</strong>, <strong>presentacion</strong>, <strong>via_administracion</strong></p>
+        </div>
+        <a href="/api/medicamentos/excel" class="btn btn-secondary">Descargar Catálogo en Excel</a>
+      </div>
+
+      <form id="form-excel" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+        <input type="file" id="archivo_excel" accept=".xlsx" required style="max-width: 350px;">
+        <button type="submit">Importar desde Excel</button>
+      </form>
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <h3>Alta de Médico</h3>
+        <form id="form-medico">
+          <div class="form-group">
+            <label>Nombre Completo *</label>
+            <input type="text" id="med_nombre" required placeholder="Dr. Juan Pérez">
+          </div>
+          <div class="form-group">
+            <label>Especialidad *</label>
+            <input type="text" id="med_especialidad" required placeholder="Medicina General">
+          </div>
+          <div class="form-group">
+            <label>Cédula Profesional *</label>
+            <input type="text" id="med_cedula" required placeholder="CED-123456">
+          </div>
+          <button type="submit">Registrar Médico</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Alta Individual de Medicamento</h3>
+        <form id="form-medicamento">
+          <div class="form-group">
+            <label>Nombre *</label>
+            <input type="text" id="farm_nombre" required placeholder="Ej. Loratadina">
+          </div>
+          <div class="form-group">
+            <label>Presentación *</label>
+            <input type="text" id="farm_presentacion" required placeholder="Ej. Tabletas 10 mg">
+          </div>
+          <div class="form-group">
+            <label>Vía de Administración *</label>
+            <select id="farm_via" required>
+              <option value="Oral">Oral</option>
+              <option value="Intramuscular">Intramuscular</option>
+              <option value="Intravenosa">Intravenosa</option>
+              <option value="Tópica">Tópica</option>
+              <option value="Inhalada">Inhalada</option>
+            </select>
+          </div>
+          <button type="submit">Agregar Medicamento</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Catálogo de Diagnósticos</h3>
+        <form id="form-diagnostico">
+          <div class="form-group">
+            <label>Clave CIE-10 *</label>
+            <input type="text" id="diag_clave" required placeholder="Ej. J03.9">
+          </div>
+          <div class="form-group">
+            <label>Nombre *</label>
+            <input type="text" id="diag_nombre" required placeholder="Ej. Amigdalitis aguda">
+          </div>
+          <button type="submit">Agregar Diagnóstico</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Médicos Registrados</h3>
+        <table>
+          <thead><tr><th>Nombre</th><th>Especialidad</th><th>Cédula</th></tr></thead>
+          <tbody id="lista-medicos"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>Medicamentos Disponibles</h3>
+        <table>
+          <thead><tr><th>Medicamento</th><th>Presentación</th><th>Vía</th><th>Acción</th></tr></thead>
+          <tbody id="lista-medicamentos"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="/navegacion.js"></script>
+  <script>
+    async function cargarCatalogos() {
+      const res = await fetch('/api/catalogos');
+      const cat = await res.json();
+
+      document.getElementById('lista-medicos').innerHTML = cat.medicos.map(m =>
+        `<tr><td><strong>${m.nombre}</strong></td><td>${m.especialidad}</td><td>${m.cedula_profesional}</td></tr>`
+      ).join('');
+
+      document.getElementById('lista-medicamentos').innerHTML = cat.medicamentos.map(m =>
+        `<tr>
+          <td><strong>${m.nombre}</strong></td>
+          <td>${m.presentacion}</td>
+          <td>${m.via_administracion}</td>
+          <td><button type="button" class="btn-danger btn-sm" onclick="eliminarMedicamento(${m.id_medicamento})">Eliminar</button></td>
+        </tr>`
+      ).join('');
+    }
+
+    async function eliminarMedicamento(id) {
+      const res = await fetch(`/api/medicamentos/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      mostrarConfirmacion(data.success, data.success ? 'Eliminado' : 'No se pudo eliminar', data.message, cargarCatalogos);
+    }
+
+    document.getElementById('form-excel').addEventListener('submit', async e => {
+      e.preventDefault();
+      const input = document.getElementById('archivo_excel');
+      if (!input.files[0]) return;
+
+      const formData = new FormData();
+      formData.append('archivo_excel', input.files[0]);
+
+      const res = await fetch('/api/medicamentos/excel', { method: 'POST', body: formData });
+      const data = await res.json();
+      mostrarConfirmacion(data.success, data.success ? 'Importación Exitosa' : 'Error en Excel', data.message, () => {
+        if (data.success) { input.value = ''; cargarCatalogos(); }
+      });
+    });
+
+    document.getElementById('form-medico').addEventListener('submit', async e => {
+      e.preventDefault();
+      const res = await fetch('/api/medicos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nombre: document.getElementById('med_nombre').value,
+          especialidad: document.getElementById('med_especialidad').value,
+          cedula_profesional: document.getElementById('med_cedula').value
+        })
+      });
+      const data = await res.json();
+      mostrarConfirmacion(data.success, data.success ? 'Médico Guardado' : 'Error', data.message, () => {
+        if (data.success) { e.target.reset(); cargarCatalogos(); }
+      });
+    });
+
+    document.getElementById('form-medicamento').addEventListener('submit', async e => {
+      e.preventDefault();
+      const res = await fetch('/api/medicamentos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nombre: document.getElementById('farm_nombre').value,
+          presentacion: document.getElementById('farm_presentacion').value,
+          via_administracion: document.getElementById('farm_via').value
+        })
+      });
+      const data = await res.json();
+      mostrarConfirmacion(data.success, data.success ? 'Medicamento Guardado' : 'Error', data.message, () => {
+        if (data.success) { e.target.reset(); cargarCatalogos(); }
+      });
+    });
+
+    document.getElementById('form-diagnostico').addEventListener('submit', async e => {
+      e.preventDefault();
+      const res = await fetch('/api/diagnosticos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clave: document.getElementById('diag_clave').value,
+          nombre: document.getElementById('diag_nombre').value
+        })
+      });
+      const data = await res.json();
+      mostrarConfirmacion(data.success, data.success ? 'Diagnóstico Guardado' : 'Error', data.message, () => {
+        if (data.success) { e.target.reset(); }
+      });
+    });
+
+    cargarCatalogos();
+  </script>
+</body>
+</html>

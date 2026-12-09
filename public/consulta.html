@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="/style.css">
+  <title>Registrar Consulta - Consultorio</title>
+</head>
+<body>
+  <header class="top-bar">
+    <div id="navbar"></div>
+    <p id="estado-sesion"></p>
+  </header>
+
+  <main>
+    <div class="card">
+      <h2>Registro de Consulta Médica y Receta</h2>
+      <form id="form-consulta">
+        <input type="hidden" id="id_consulta_agendada">
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="id_paciente">Paciente *</label>
+            <select id="id_paciente" required onchange="mostrarAlertaPaciente()"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="id_medico">Médico que atiende *</label>
+            <select id="id_medico" required></select>
+          </div>
+        </div>
+
+        <!-- Banner automático de Alergias del Paciente -->
+        <div id="banner-alergias"></div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="id_diagnostico">Diagnóstico *</label>
+            <select id="id_diagnostico" required></select>
+          </div>
+
+          <div class="form-group">
+            <label for="motivo">Motivo de Consulta *</label>
+            <input type="text" id="motivo" required placeholder="Ej. Fiebre y dolor de garganta">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="notas">Notas Clínicas / Exploración</label>
+          <textarea id="notas" rows="3" placeholder="Observaciones clínicas del médico..."></textarea>
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;">
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <h3 style="margin: 0;">Receta Médica (Medicamentos)</h3>
+          <button type="button" class="btn-secondary btn-sm" onclick="agregarFilaMedicamento()">+ Agregar Medicamento</button>
+        </div>
+
+        <div id="contenedor-medicamentos"></div>
+
+        <div style="margin-top: 24px; display: flex; gap: 12px;">
+          <button type="submit">Guardar Consulta y Receta</button>
+          <a id="link-ver-historial" href="/historial.html" class="btn btn-secondary" style="display: none;">Ver Expediente Completo</a>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <script src="/navegacion.js"></script>
+  <script>
+    let pacientesData = [];
+    let medicamentosData = [];
+
+    async function inicializar() {
+      const [resPac, resCat] = await Promise.all([
+        fetch('/api/pacientes'),
+        fetch('/api/catalogos')
+      ]);
+      pacientesData = await resPac.json();
+      const cat = await resCat.json();
+      medicamentosData = cat.medicamentos;
+
+      document.getElementById('id_paciente').innerHTML =
+        '<option value="">-- Selecciona un paciente --</option>' +
+        pacientesData.map(p => `<option value="${p.id_paciente}">${p.nombre} (${p.edad} años)</option>`).join('');
+
+      document.getElementById('id_medico').innerHTML =
+        '<option value="">-- Selecciona médico --</option>' +
+        cat.medicos.map(m => `<option value="${m.id_medico}">${m.nombre} (${m.especialidad})</option>`).join('');
+
+      document.getElementById('id_diagnostico').innerHTML =
+        '<option value="">-- Selecciona diagnóstico --</option>' +
+        cat.diagnosticos.map(d => `<option value="${d.id_diagnostico}">[${d.clave}] ${d.nombre}</option>`).join('');
+
+      // Precargar parámetros si viene desde Inicio (Atender / Iniciar consulta agendada)
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('agendada')) document.getElementById('id_consulta_agendada').value = params.get('agendada');
+      if (params.get('paciente')) {
+        document.getElementById('id_paciente').value = params.get('paciente');
+        mostrarAlertaPaciente();
+      }
+      if (params.get('medico')) document.getElementById('id_medico').value = params.get('medico');
+      if (params.get('motivo')) document.getElementById('motivo').value = params.get('motivo');
+
+      // Agregamos una fila de medicamento por defecto
+      agregarFilaMedicamento();
+    }
+
+    function mostrarAlertaPaciente() {
+      const id = parseInt(document.getElementById('id_paciente').value, 10);
+      const banner = document.getElementById('banner-alergias');
+      const linkHist = document.getElementById('link-ver-historial');
+
+      if (!id) {
+        banner.innerHTML = '';
+        linkHist.style.display = 'none';
+        return;
+      }
+
+      linkHist.href = `/historial.html?id=${id}`;
+      linkHist.style.display = 'inline-block';
+
+      const p = pacientesData.find(item => item.id_paciente === id);
+      if (!p) return;
+
+      const tieneAlergia = p.alergias && !p.alergias.toLowerCase().includes('ninguna');
+      if (tieneAlergia) {
+        banner.innerHTML = `<div class="alerta-alergia">⚠ ALERTA DE ALERGIA (${p.nombre}): ${p.alergias}</div>`;
+      } else {
+        banner.innerHTML = `<div class="sin-alergia">✓ Paciente sin alergias registradas (${p.alergias || 'Ninguna'})</div>`;
+      }
+    }
+
+    function agregarFilaMedicamento() {
+      const contenedor = document.getElementById('contenedor-medicamentos');
+      const fila = document.createElement('div');
+      fila.className = 'fila-med';
+      fila.style.cssText = 'display: grid; grid-template-columns: 2fr 1fr 1fr 0.8fr auto; gap: 10px; align-items: end; margin-bottom: 12px; background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0;';
+
+      const opcionesMed = '<option value="">-- Medicamento --</option>' +
+        medicamentosData.map(m => `<option value="${m.id_medicamento}">${m.nombre} (${m.presentacion})</option>`).join('');
+
+      fila.innerHTML = `
+        <div>
+          <label>Medicamento</label>
+          <select class="med-id">${opcionesMed}</select>
+        </div>
+        <div>
+          <label>Dosis</label>
+          <input type="text" class="med-dosis" placeholder="Ej. 1 tableta">
+        </div>
+        <div>
+          <label>Frecuencia</label>
+          <input type="text" class="med-frecuencia" placeholder="Ej. Cada 8 hrs">
+        </div>
+        <div>
+          <label>Días</label>
+          <input type="number" class="med-dias" min="1" placeholder="5">
+        </div>
+        <div>
+          <button type="button" class="btn-danger btn-sm" onclick="this.closest('.fila-med').remove()">✕</button>
+        </div>
+      `;
+      contenedor.appendChild(fila);
+    }
+
+    document.getElementById('form-consulta').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const medicamentos = [];
+      document.querySelectorAll('.fila-med').forEach(fila => {
+        const id_medicamento = fila.querySelector('.med-id').value;
+        const dosis = fila.querySelector('.med-dosis').value;
+        const frecuencia = fila.querySelector('.med-frecuencia').value;
+        const duracion_dias = fila.querySelector('.med-dias').value;
+        if (id_medicamento && dosis && frecuencia && duracion_dias) {
+          medicamentos.push({ id_medicamento, dosis, frecuencia, duracion_dias });
+        }
+      });
+
+      const idPaciente = document.getElementById('id_paciente').value;
+      const body = {
+        id_consulta_agendada: document.getElementById('id_consulta_agendada').value || null,
+        id_paciente: idPaciente,
+        id_medico: document.getElementById('id_medico').value,
+        id_diagnostico: document.getElementById('id_diagnostico').value,
+        motivo: document.getElementById('motivo').value,
+        notas: document.getElementById('notas').value,
+        medicamentos
+      };
+
+      const res = await fetch('/api/consultas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      alert(data.message);
+      if (data.success) {
+        window.location.href = `/historial.html?id=${idPaciente}`;
+      }
+    });
+
+    inicializar();
+  </script>
+</body>
+</html>
